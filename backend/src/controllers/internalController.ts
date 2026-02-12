@@ -66,16 +66,43 @@ export const internalTransfer = async (req: any, res: Response) => {
 
         // 3. Create Transaction (In a real app, use $transaction and update balances)
         // For MVP, we just record the Payout record
-        const transfer = await prisma.payout.create({
-            data: {
-                amount: numAmount,
-                currency: 'USD', // Default for internal
-                type: 'INTERNAL',
-                status: 'COMPLETED', // Instant transfer
-                description: description || 'Internal Transfer',
-                senderId: senderId,
-                receiverId: receiver.id,
+        // 3. Create Transaction to update balances and record Payout
+        const transfer = await prisma.$transaction(async (tx) => {
+            // Check sender balance (re-fetch for safety)
+            const senderOrg = await tx.organization.findUnique({ where: { userId: senderId } });
+            if (!senderOrg || senderOrg.balance < numAmount) {
+                throw new Error('Insufficient funds');
             }
+
+            // Deduct from sender
+            await tx.organization.update({
+                where: { userId: senderId },
+                data: { balance: { decrement: numAmount } }
+            });
+
+            // Add to receiver's organization (if they have one)
+            // If receiver doesn't have an org, they can't hold a balance in this system simplified model.
+            // Assumption: All users have an organization created at registration.
+            const receiverOrg = await tx.organization.findUnique({ where: { userId: receiver.id } });
+            if (receiverOrg) {
+                await tx.organization.update({
+                    where: { userId: receiver.id },
+                    data: { balance: { increment: numAmount } }
+                });
+            }
+
+            // Create Payout record
+            return await tx.payout.create({
+                data: {
+                    amount: numAmount,
+                    currency: 'USD',
+                    type: 'INTERNAL',
+                    status: 'COMPLETED', // Instant transfer
+                    description: description || 'Internal Transfer',
+                    senderId: senderId,
+                    receiverId: receiver.id,
+                }
+            });
         });
 
         res.json({ message: 'Transfer successful', transfer });
@@ -83,5 +110,41 @@ export const internalTransfer = async (req: any, res: Response) => {
     } catch (error) {
         console.error(error);
         res.status(500).json({ message: 'Internal transfer failed', error });
+    }
+};
+
+// Deposit Funds
+export const deposit = async (req: any, res: Response) => {
+    try {
+        const userId = req.user.id;
+        const { amount } = req.body;
+        const numAmount = Number(amount);
+
+        if (!numAmount || numAmount <= 0) {
+            return res.status(400).json({ message: 'Invalid amount' });
+        }
+
+        // Update Balance
+        const updatedOrg = await prisma.organization.update({
+            where: { userId: userId },
+            data: { balance: { increment: numAmount } }
+        });
+
+        // Record Transaction
+        await prisma.payout.create({
+            data: {
+                amount: numAmount,
+                currency: 'USD',
+                type: 'INTERNAL',
+                status: 'COMPLETED',
+                description: 'Wallet Deposit',
+                receiverId: userId, // Money IN
+            }
+        });
+
+        res.json({ message: 'Deposit successful', balance: updatedOrg.balance });
+    } catch (error) {
+        console.error('Deposit error', error);
+        res.status(500).json({ message: 'Deposit failed', error });
     }
 };

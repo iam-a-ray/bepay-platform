@@ -35,7 +35,7 @@ export default function SettingsPage() {
             // For now, let's just mock or assume we have a way.
             // Actually I will add a 'me' endpoint to Auth controller in a moment.
             const res = await api.get('/auth/me');
-            setUser(res.data);
+            setUser(res.data.user);
         } catch (e) { }
     }
 

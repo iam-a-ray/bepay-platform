@@ -37,6 +37,7 @@ model Organization {
   // So I should change Json to String as well to be safe.
   apiKey      String?  @unique
   mestaOrgId  String?
+  balance     Float    @default(0.0)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
   beneficiaries Beneficiary[]

@@ -110,6 +110,7 @@ export const getMe = async (req: any, res: Response) => {
                 organizationId: organization?.id,
                 accountNumber: user.accountNumber,
                 bankName: user.bankName,
+                balance: organization?.balance || 0,
             },
         });
     } catch (error) {

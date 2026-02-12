@@ -112,16 +112,31 @@ export const createPayout = async (req: AuthenticatedRequest, res: Response) => 
         });
 
         // 2. Save to DB
-        const payout = await prisma.payout.create({
-            data: {
-                organizationId: organization.id,
-                beneficiaryId: beneficiary.id,
-                amount,
-                currency,
-                status: 'PENDING',
-                mestaPayoutId: mestaOrder.id,
-                description,
-            },
+        // 2. Save to DB and Update Balance
+        const payout = await prisma.$transaction(async (tx) => {
+            // Check balance
+            const org = await tx.organization.findUnique({ where: { id: organization.id } });
+            if (!org || org.balance < amount) {
+                throw new Error('Insufficient funds');
+            }
+
+            // Deduct Balance
+            await tx.organization.update({
+                where: { id: organization.id },
+                data: { balance: { decrement: amount } }
+            });
+
+            return await tx.payout.create({
+                data: {
+                    organizationId: organization.id,
+                    beneficiaryId: beneficiary.id,
+                    amount,
+                    currency,
+                    status: 'PENDING',
+                    mestaPayoutId: mestaOrder.id,
+                    description,
+                },
+            });
         });
 
         res.status(201).json(payout);

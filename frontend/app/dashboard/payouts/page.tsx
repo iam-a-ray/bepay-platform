@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import * as z from 'zod';
+import { LucideArrowUpRight, LucideUsers, LucideArrowDownLeft } from 'lucide-react';
 import api from '@/lib/api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -42,6 +43,7 @@ const payoutSchema = z.object({
 export default function PayoutsPage() {
     const [beneficiaries, setBeneficiaries] = useState<any[]>([]);
     const [payouts, setPayouts] = useState<any[]>([]);
+    const [userId, setUserId] = useState<string>('');
     const [loading, setLoading] = useState(true);
 
     // Forms
@@ -70,12 +72,14 @@ export default function PayoutsPage() {
     const fetchData = async () => {
         setLoading(true);
         try {
-            const [benRes, payRes] = await Promise.all([
+            const [benRes, payRes, userRes] = await Promise.all([
                 api.get('/payouts/beneficiaries'),
-                api.get('/payouts')
+                api.get('/payouts'),
+                api.get('/auth/me')
             ]);
             setBeneficiaries(benRes.data);
             setPayouts(payRes.data);
+            setUserId(userRes.data.user.id);
         } catch (error) {
             console.error('Failed to fetch data', error);
         } finally {
@@ -165,28 +169,55 @@ export default function PayoutsPage() {
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead>ID</TableHead>
-                                        <TableHead>Beneficiary</TableHead>
+                                        <TableHead>Transaction</TableHead>
                                         <TableHead>Amount</TableHead>
                                         <TableHead>Status</TableHead>
                                         <TableHead>Date</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
-                                    {payouts.map((payout) => (
-                                        <TableRow key={payout.id}>
-                                            <TableCell className="font-mono text-xs">{payout.id.slice(0, 8)}...</TableCell>
-                                            <TableCell>{payout.beneficiary?.name}</TableCell>
-                                            <TableCell>{payout.amount} {payout.currency}</TableCell>
-                                            <TableCell>
-                                                <Badge variant={payout.status === 'COMPLETED' ? 'default' : 'secondary'}>
-                                                    {payout.status}
-                                                </Badge>
-                                            </TableCell>
-                                            <TableCell>{new Date(payout.createdAt).toLocaleDateString()}</TableCell>
-                                        </TableRow>
-                                    ))}
-                                    {payouts.length === 0 && <TableRow><TableCell colSpan={5} className="text-center">No payouts found</TableCell></TableRow>}
+                                    {payouts.map((payout) => {
+                                        const isInternal = payout.type === 'INTERNAL';
+                                        const isIncoming = isInternal && payout.receiverId === userId;
+
+                                        return (
+                                            <TableRow key={payout.id}>
+                                                <TableCell>
+                                                    <div className="flex items-center space-x-3">
+                                                        <div className={`h-9 w-9 rounded-full flex items-center justify-center ${isIncoming ? 'bg-emerald-100 text-emerald-600' : 'bg-red-100 text-red-600'}`}>
+                                                            {isIncoming ? (
+                                                                <LucideArrowDownLeft className="h-4 w-4" />
+                                                            ) : (
+                                                                <LucideArrowUpRight className="h-4 w-4" />
+                                                            )}
+                                                        </div>
+                                                        <div>
+                                                            <div className="font-medium">
+                                                                {isInternal
+                                                                    ? (isIncoming ? `From: ${payout.sender?.name || 'Unknown'}` : `To: ${payout.receiver?.name || 'Unknown'}`)
+                                                                    : `To: ${payout.beneficiary?.name || 'Unknown'}`}
+                                                            </div>
+                                                            <div className="text-xs text-muted-foreground hidden md:block">
+                                                                {isIncoming ? 'Received' : 'Sent'} • ID: {payout.id.slice(0, 8)}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </TableCell>
+                                                <TableCell className={`font-medium ${isIncoming ? 'text-emerald-600' : ''}`}>
+                                                    {isIncoming ? '+' : '-'}{payout.amount.toLocaleString()} {payout.currency}
+                                                </TableCell>
+                                                <TableCell>
+                                                    <Badge variant={payout.status === 'COMPLETED' ? 'default' : 'secondary'} className={payout.status === 'COMPLETED' ? "bg-emerald-500 hover:bg-emerald-600" : ""}>
+                                                        {payout.status}
+                                                    </Badge>
+                                                </TableCell>
+                                                <TableCell className="text-muted-foreground">
+                                                    {new Date(payout.createdAt).toLocaleDateString()}
+                                                </TableCell>
+                                            </TableRow>
+                                        )
+                                    })}
+                                    {payouts.length === 0 && <TableRow><TableCell colSpan={4} className="text-center py-8 text-muted-foreground">No payouts found</TableCell></TableRow>}
                                 </TableBody>
                             </Table>
                         </CardContent>
@@ -197,28 +228,34 @@ export default function PayoutsPage() {
                     <div className="flex justify-end">
                         <Dialog>
                             <DialogTrigger asChild>
-                                <Button>Add Beneficiary</Button>
+                                <Button className="gap-2"><LucideUsers className="h-4 w-4" /> Add Beneficiary</Button>
                             </DialogTrigger>
-                            <DialogContent>
+                            <DialogContent className="sm:max-w-[425px]">
                                 <DialogHeader>
                                     <DialogTitle>Add New Beneficiary</DialogTitle>
                                     <DialogDescription>Add a recipient for your payouts.</DialogDescription>
                                 </DialogHeader>
                                 <Form {...benForm}>
                                     <form onSubmit={benForm.handleSubmit(onAddBeneficiary)} className="space-y-4">
-                                        <FormField control={benForm.control} name="name" render={({ field }) => (
-                                            <FormItem><FormLabel>Name</FormLabel><FormControl><Input placeholder="Jane Doe" {...field} /></FormControl><FormMessage /></FormItem>
-                                        )} />
-                                        <FormField control={benForm.control} name="email" render={({ field }) => (
-                                            <FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder="jane@example.com" {...field} /></FormControl><FormMessage /></FormItem>
-                                        )} />
-                                        <FormField control={benForm.control} name="currency" render={({ field }) => (
-                                            <FormItem><FormLabel>Currency</FormLabel><FormControl><Input placeholder="USD" {...field} /></FormControl><FormMessage /></FormItem>
-                                        )} />
-                                        <FormField control={benForm.control} name="accountNumber" render={({ field }) => (
-                                            <FormItem><FormLabel>Account Number</FormLabel><FormControl><Input placeholder="1234567890" {...field} /></FormControl><FormMessage /></FormItem>
-                                        )} />
-                                        <Button type="submit">Save Beneficiary</Button>
+                                        <div className="grid gap-4 py-4">
+                                            <FormField control={benForm.control} name="name" render={({ field }) => (
+                                                <FormItem><FormLabel>Full Name</FormLabel><FormControl><Input placeholder="Jane Doe" {...field} /></FormControl><FormMessage /></FormItem>
+                                            )} />
+                                            <FormField control={benForm.control} name="email" render={({ field }) => (
+                                                <FormItem><FormLabel>Email</FormLabel><FormControl><Input placeholder="jane@example.com" {...field} /></FormControl><FormMessage /></FormItem>
+                                            )} />
+                                            <div className="grid grid-cols-2 gap-4">
+                                                <FormField control={benForm.control} name="currency" render={({ field }) => (
+                                                    <FormItem><FormLabel>Currency</FormLabel><FormControl><Input placeholder="USD" {...field} /></FormControl><FormMessage /></FormItem>
+                                                )} />
+                                                <FormField control={benForm.control} name="accountNumber" render={({ field }) => (
+                                                    <FormItem><FormLabel>Account Number</FormLabel><FormControl><Input placeholder="Starts with..." {...field} /></FormControl><FormMessage /></FormItem>
+                                                )} />
+                                            </div>
+                                        </div>
+                                        <DialogFooter>
+                                            <Button type="submit">Save Beneficiary</Button>
+                                        </DialogFooter>
                                     </form>
                                 </Form>
                             </DialogContent>
@@ -229,17 +266,29 @@ export default function PayoutsPage() {
                         <CardContent>
                             <Table>
                                 <TableHeader>
-                                    <TableRow><TableHead>Name</TableHead><TableHead>Email</TableHead><TableHead>Currency</TableHead></TableRow>
+                                    <TableRow><TableHead>Name</TableHead><TableHead>Details</TableHead><TableHead className="text-right">Actions</TableHead></TableRow>
                                 </TableHeader>
                                 <TableBody>
                                     {beneficiaries.map((ben) => (
                                         <TableRow key={ben.id}>
-                                            <TableCell>{ben.name}</TableCell>
-                                            <TableCell>{ben.email}</TableCell>
-                                            <TableCell>{ben.currency}</TableCell>
+                                            <TableCell>
+                                                <div className="flex items-center space-x-3">
+                                                    <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center text-primary font-bold text-xs">
+                                                        {ben.name.slice(0, 2).toUpperCase()}
+                                                    </div>
+                                                    <div className="font-medium">{ben.name}</div>
+                                                </div>
+                                            </TableCell>
+                                            <TableCell>
+                                                <div className="text-sm">{ben.email}</div>
+                                                <div className="text-xs text-muted-foreground">{ben.currency}</div>
+                                            </TableCell>
+                                            <TableCell className="text-right">
+                                                <Button variant="ghost" size="sm">Edit</Button>
+                                            </TableCell>
                                         </TableRow>
                                     ))}
-                                    {beneficiaries.length === 0 && <TableRow><TableCell colSpan={3} className="text-center">No beneficiaries found</TableCell></TableRow>}
+                                    {beneficiaries.length === 0 && <TableRow><TableCell colSpan={3} className="text-center py-8 text-muted-foreground">No beneficiaries found</TableCell></TableRow>}
                                 </TableBody>
                             </Table>
                         </CardContent>

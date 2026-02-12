@@ -1,6 +1,6 @@
 'use client';
 
-import { LucideLayoutDashboard, LucideWallet, LucideArrowRightLeft, LucideSettings, LucideLogOut } from 'lucide-react';
+import { LucideLayoutDashboard, LucideWallet, LucideArrowRightLeft, LucideSettings, LucideLogOut, LucideUsers } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Button } from '@/components/ui/button';
@@ -31,6 +31,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     const navItems = [
         { name: 'Dashboard', href: '/dashboard', icon: LucideLayoutDashboard },
         { name: 'Payouts', href: '/dashboard/payouts', icon: LucideWallet },
+        { name: 'Beneficiaries', href: '/dashboard/beneficiaries', icon: LucideUsers },
         { name: 'Transactions', href: '/dashboard/transactions', icon: LucideArrowRightLeft },
         { name: 'Settings', href: '/dashboard/settings', icon: LucideSettings },
     ];
@@ -51,8 +52,8 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
                                 key={item.href}
                                 href={item.href}
                                 className={`flex items-center px-4 py-3 text-sm font-medium rounded-md transition-colors ${isActive
-                                        ? 'bg-blue-50 text-blue-700'
-                                        : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
+                                    ? 'bg-blue-50 text-blue-700'
+                                    : 'text-gray-700 hover:bg-gray-50 hover:text-gray-900'
                                     }`}
                             >
                                 <item.icon className={`mr-3 h-5 w-5 ${isActive ? 'text-blue-700' : 'text-gray-400'}`} />
