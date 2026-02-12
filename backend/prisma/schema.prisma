@@ -1,0 +1,83 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = "file:./dev.db"
+}
+
+model User {
+  id        String   @id @default(uuid())
+  email     String   @unique
+  password  String
+  name      String?
+  role      String     @default("USER") // enum: USER, ADMIN
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  organization     Organization?
+  accountNumber    String?       @unique
+  bankName         String?
+  sentPayouts      Payout[]      @relation("Sender")
+  receivedPayouts  Payout[]      @relation("Receiver")
+}
+
+model Organization {
+  id          String   @id @default(uuid())
+  name        String
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  kycStatus   String @default("PENDING") // enum: PENDING, VERIFIED, REJECTED
+  kycData     String? // Changed from Json to String for better SQLite support if needed, or keep Json if Prisma supports it (Prisma supports Json on SQLite) - wait, Prisma supports Json on SQLite? No.
+  // Actually, Prisma does NOT support Json on SQLite reliably in older versions, but let's check. 
+  // It says "The `Json` type is not supported on SQLite". 
+  // So I should change Json to String as well to be safe.
+  apiKey      String?  @unique
+  mestaOrgId  String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  beneficiaries Beneficiary[]
+  payouts     Payout[]
+}
+
+model Beneficiary {
+  id             String   @id @default(uuid())
+  organizationId String
+  organization   Organization @relation(fields: [organizationId], references: [id])
+  name           String
+  email          String?
+  currency       String
+  accountDetails String     // Store json string
+  mestaBeneficiaryId String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  payouts        Payout[]
+}
+
+model Payout {
+  id              String       @id @default(uuid())
+  amount          Float
+  currency        String
+  status          String       @default("PENDING") // PENDING, PROCESSING, COMPLETED, FAILED
+  description     String?
+  type            String       @default("EXTERNAL") // EXTERNAL, INTERNAL
+  
+  // External Transfer
+  organizationId  String? // Made optional as internal transfers might not have an organizationId directly on the payout
+  organization    Organization? @relation(fields: [organizationId], references: [id])
+  beneficiaryId   String?
+  beneficiary     Beneficiary? @relation(fields: [beneficiaryId], references: [id])
+  
+  // Internal Transfer
+  senderId        String?
+  sender          User?        @relation("Sender", fields: [senderId], references: [id])
+  receiverId      String?
+  receiver        User?        @relation("Receiver", fields: [receiverId], references: [id])
+
+  mestaPayoutId   String?
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+}
